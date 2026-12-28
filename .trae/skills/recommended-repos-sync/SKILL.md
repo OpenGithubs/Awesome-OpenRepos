@@ -1,0 +1,41 @@
+---
+name: recommended-repos-sync
+description: Sync the Awesome-OpenRepos user-recommended repo table from the OpenGithubs/weekly source. Use when the user asks to 同步推荐仓库, 更新推荐列表, or pull the latest recommendlist-Readme.md. Do not use for authoring new single project detail pages.
+---
+
+# Recommended Repos Sync
+
+Keep the workspace README.md user-recommended project table up to date with the upstream source.
+
+## Source of truth
+
+- Upstream list: `https://github.com/OpenGithubs/weekly/blob/main/recommedlist-Readme.md`
+- Raw markdown: `https://raw.githubusercontent.com/OpenGithubs/weekly/main/recommedlist-Readme.md`
+- Local target: `<workspace>/README.md` — section `## 用户推荐项目列表 (N个)`, 7-column Markdown table.
+
+## Table columns
+
+`| 推荐日期 | 项目名 | 推荐标签 | 项目地址 | 分类 | 项目介绍 | 详情页 |`
+
+- 推荐日期: `YYYY-MM-DD`
+- 推荐标签: raw backtick string, e.g. `` `潜力` · `项目活跃` ``
+- 项目地址: `[owner/name](https://github.com/owner/name)`
+- 详情页: `[详情](recommend/<file>.md)` — convert upstream path `/OpenGithubs/weekly/blob/main/recommend/<file>.md` to relative `recommend/<file>.md`.
+
+## Procedure
+
+1. Fetch the raw upstream markdown (WebFetch). Save the full text to a temp file.
+2. Run `scripts/sync.py` to parse upstream blocks, diff against the local README, and print the new rows. The script:
+   - splits upstream into blocks keyed by a `YYYY-MM-DD` date line,
+   - extracts title / tags / repo / url / category / desc / detail from each block,
+   - reads the local README and collects all existing `[owner/name](https://github.com/...)` labels (normalize `\_` and `%5F` when matching),
+   - emits only upstream entries whose repo is not already present locally, already sorted date-descending.
+3. Insert the emitted rows directly under the table header (after `| --- | ... |`), before the first existing row. Update the `(N个)` count to `existing + new`.
+4. Do not create per-project `recommend/*.md` detail files in this repo — those live upstream. Keep this skill to table sync only.
+
+## Rules
+
+- Never duplicate a repo already listed. Match on the `owner/name` label, ignoring `\_` vs `_` and `%5F` encodings.
+- Preserve the upstream wording and category verbatim; do not paraphrase.
+- Keep rows in date-descending order; new rows go at the top of the table, existing rows stay where they are.
+- Pipe characters inside cell text must be escaped as `\|`.
