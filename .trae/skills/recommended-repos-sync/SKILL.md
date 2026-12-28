@@ -24,14 +24,15 @@ Keep the workspace README.md user-recommended project table up to date with the 
 
 ## Procedure
 
-1. Fetch the raw upstream markdown (WebFetch). Save the full text to a temp file.
-2. Run `scripts/sync.py` to parse upstream blocks, diff against the local README, and print the new rows. The script:
+1. Before touching anything, run `git pull` in the workspace root to bring the local README up to date with any merged changes from the remote. Skip only if the workspace is not a git repo or has no remote configured.
+2. Fetch the raw upstream markdown (WebFetch). Save the full text to a temp file.
+3. Run `scripts/sync.py` to parse upstream blocks, diff against the local README, and print the new rows. The script:
    - splits upstream into blocks keyed by a `YYYY-MM-DD` date line,
    - extracts title / tags / repo / url / category / desc / detail from each block,
    - reads the local README and collects all existing `[owner/name](https://github.com/...)` labels (normalize `\_` and `%5F` when matching),
    - emits only upstream entries whose repo is not already present locally, already sorted date-descending.
-3. Insert the emitted rows directly under the table header (after `| --- | ... |`), before the first existing row. Update the `(N个)` count to `existing + new`.
-4. Do not create per-project `recommend/*.md` detail files in this repo — those live upstream. Keep this skill to table sync only.
+4. Insert the emitted rows directly under the table header (after `| --- | ... |`), before the first existing row. Update the `(N个)` count to `existing + new`.
+5. Do not create per-project `recommend/*.md` detail files in this repo — those live upstream. Keep this skill to table sync only.
 
 ## Rules
 
