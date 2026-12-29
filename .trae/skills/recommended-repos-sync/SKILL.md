@@ -25,12 +25,11 @@ Keep the workspace README.md user-recommended project table up to date with the 
 ## Procedure
 
 1. Before touching anything, run `git pull` in the workspace root to bring the local README up to date with any merged changes from the remote. Skip only if the workspace is not a git repo or has no remote configured.
-2. Fetch the raw upstream markdown (WebFetch). Save the full text to a temp file.
-3. Run `scripts/sync.py` to parse upstream blocks, diff against the local README, and print the new rows. The script:
-   - splits upstream into blocks keyed by a `YYYY-MM-DD` date line,
-   - extracts title / tags / repo / url / category / desc / detail from each block,
+2. Fetch the raw upstream markdown (WebFetch or `curl`). Save the full text to a temp file. Upstream now publishes a plain 7-column Markdown table directly; every data row begins with `| YYYY-MM-DD | ...` and detail links are already relative (`[详情](recommend/<file>.md)`).
+3. Run `scripts/sync.py` to parse upstream table rows, diff against the local README, and print the new rows. The script:
+   - reads upstream lines starting with `| YYYY-MM-DD |` that contain a github.com link,
    - reads the local README and collects all existing `[owner/name](https://github.com/...)` labels (normalize `\_` and `%5F` when matching),
-   - emits only upstream entries whose repo is not already present locally, already sorted date-descending.
+   - emits only upstream rows whose repo is not already present locally, preserving upstream order (already date-descending).
 4. Insert the emitted rows directly under the table header (after `| --- | ... |`), before the first existing row. Update the `(N个)` count to `existing + new`.
 5. Do not create per-project `recommend/*.md` detail files in this repo — those live upstream. Keep this skill to table sync only.
 
