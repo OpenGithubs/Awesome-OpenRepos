@@ -11,6 +11,7 @@ Prints a diff report: missing upstream rows, PR column mismatches, recommend
 files missing from the upstream list (merged PR picks not yet listed), extra
 local rows, PR-descending order and `(N个)` count checks.
 """
+import datetime
 import glob
 import os
 import re
@@ -97,6 +98,23 @@ def pr_cell(pr):
     return f"[#{pr}](https://github.com/OpenGithubs/weekly/pull/{pr})"
 
 
+def merge_dates(weekly: str):
+    """Map PR number -> UTC+8 merge date from main's first-parent history."""
+    out = git(weekly, "log", "--first-parent", "--format=%H\t%ct\t%s")
+    dates = {}
+    for line in out.splitlines():
+        _, ct, subject = line.split("\t", 2)
+        m = re.search(r"\(#(\d+)\)\s*$", subject) or re.match(
+            r"Merge pull request #(\d+)", subject
+        )
+        if m and m.group(1) not in dates:
+            ts = int(ct) + 8 * 3600
+            dates[m.group(1)] = datetime.datetime.fromtimestamp(
+                ts, datetime.timezone.utc
+            ).date().isoformat()
+    return dates
+
+
 def sort_key(row: str):
     pr = pr_of(row)
     return int(pr) if pr else -1
@@ -105,6 +123,7 @@ def sort_key(row: str):
 def main():
     weekly, readme = sys.argv[1], sys.argv[2]
     mapping = build_mapping(weekly)
+    mdates = merge_dates(weekly)
 
     up_lines = open(os.path.join(weekly, "recommedlist-Readme.md"), encoding="utf-8").read().splitlines()
     local_lines = open(readme, encoding="utf-8").read().splitlines()
@@ -177,6 +196,17 @@ def main():
     nums = [sort_key(r) for r in local_rows]
     if not all(nums[i] >= nums[i + 1] for i in range(len(nums) - 1)):
         print("ORDER: local table is NOT sorted by PR number descending")
+    date_bad = []
+    for r in local_rows:
+        pr = pr_of(r)
+        if pr and pr in mdates:
+            d = r.split("|")[2].strip()
+            if d != mdates[pr]:
+                date_bad.append((pr, d, mdates[pr]))
+    if date_bad:
+        print(f"DATE: {len(date_bad)} rows not using merge date:")
+        for pr, d, exp in date_bad[:10]:
+            print(f"  #{pr}: local={d} merged={exp}")
     bad = [r[:60] for r in local_rows if r.count("|") != 9]
     if bad:
         print(f"COLUMNS: {len(bad)} rows do not have 8 columns: {bad[:5]}")
@@ -186,7 +216,7 @@ def main():
     unknown = [s for s in loc_by_slug if s and s not in up_slugs and s not in mapping]
     if unknown:
         print(f"local rows with unknown slug: {unknown}")
-    if not missing_local and not bad and nums == sorted(nums, reverse=True):
+    if not missing_local and not bad and not date_bad and nums == sorted(nums, reverse=True):
         print("OK")
 
 
