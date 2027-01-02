@@ -9,14 +9,25 @@ Usage:
 
 Prints a diff report: missing upstream rows, PR column mismatches, recommend
 files missing from the upstream list (merged PR picks not yet listed), extra
-local rows, PR-descending order and `(N个)` count checks.
+local rows, PR-descending order, merge-date and `(N个)` count checks.
+
+Merge dates come from the GitHub merged PRs API
+(https://github.com/OpenGithubs/weekly/pulls?q=is%3Apr+state%3Amerged), i.e.
+`merged_at` converted to UTC+8.
 """
 import datetime
 import glob
+import json
 import os
 import re
 import subprocess
 import sys
+import urllib.request
+
+API_PULLS = (
+    "https://api.github.com/repos/OpenGithubs/weekly/pulls"
+    "?state=closed&per_page=100&page={page}"
+)
 
 PR_RE = re.compile(r"^\| \[#(\d+)\]\(https://github\.com/OpenGithubs/weekly/pull/\d+\) \|")
 SLUG_RE = re.compile(r"recommend/([^)]+)\.md")
@@ -98,20 +109,37 @@ def pr_cell(pr):
     return f"[#{pr}](https://github.com/OpenGithubs/weekly/pull/{pr})"
 
 
-def merge_dates(weekly: str):
-    """Map PR number -> UTC+8 merge date from main's first-parent history."""
-    out = git(weekly, "log", "--first-parent", "--format=%H\t%ct\t%s")
+def fetch_merged_prs():
+    """Fetch all merged PRs from GitHub API: number -> merged_at (UTC)."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "sync-script"}
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    merged = {}
+    page = 1
+    while True:
+        req = urllib.request.Request(API_PULLS.format(page=page), headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            batch = json.load(resp)
+        if not batch:
+            break
+        for pr in batch:
+            if pr.get("merged_at"):
+                merged[str(pr["number"])] = pr["merged_at"]
+        if len(batch) < 100:
+            break
+        page += 1
+    if not merged:
+        raise RuntimeError("no merged PRs returned by GitHub API")
+    return merged
+
+
+def merge_dates():
+    """Map PR number -> UTC+8 merge date from GitHub merged PRs API."""
     dates = {}
-    for line in out.splitlines():
-        _, ct, subject = line.split("\t", 2)
-        m = re.search(r"\(#(\d+)\)\s*$", subject) or re.match(
-            r"Merge pull request #(\d+)", subject
-        )
-        if m and m.group(1) not in dates:
-            ts = int(ct) + 8 * 3600
-            dates[m.group(1)] = datetime.datetime.fromtimestamp(
-                ts, datetime.timezone.utc
-            ).date().isoformat()
+    for num, merged_at in fetch_merged_prs().items():
+        dt = datetime.datetime.fromisoformat(merged_at.replace("Z", "+00:00"))
+        dates[num] = dt.astimezone(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()
     return dates
 
 
@@ -123,7 +151,7 @@ def sort_key(row: str):
 def main():
     weekly, readme = sys.argv[1], sys.argv[2]
     mapping = build_mapping(weekly)
-    mdates = merge_dates(weekly)
+    mdates = merge_dates()
 
     up_lines = open(os.path.join(weekly, "recommedlist-Readme.md"), encoding="utf-8").read().splitlines()
     local_lines = open(readme, encoding="utf-8").read().splitlines()
